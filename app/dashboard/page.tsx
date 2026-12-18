@@ -7,14 +7,26 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { analyzeCsv } from "@/lib/csv/analyze";
 import { computeDashboard, type DashboardStats } from "@/lib/dashboard";
-import { downloadCsv, downloadPdf } from "@/lib/report/download";
-import { clearAll, loadChecks, loadCsv, saveCsv, toSavedCsv, type SavedCsv } from "@/lib/store";
+import { downloadCsv, downloadFeedbackLog, downloadPdf } from "@/lib/report/download";
+import { feedbackLogCsv } from "@/lib/report/feedbackLog";
+import { csvAccuracy, messageAccuracy, pct, type CheckAnswer, type MyKeyword, type Watched } from "@/lib/feedback";
+import {
+  answerCheck, clearAll, clearLearned, loadChecks, loadCsv, loadKeywords, loadWatched, removeKeyword, removeWatched, saveCsv, toSavedCsv,
+  type SavedCheck, type SavedCsv,
+} from "@/lib/store";
 import type { RiskLevel } from "@/lib/types";
+import { actionOf } from "@/lib/actions";
 
 const LEVELS: RiskLevel[] = ["block", "review", "safe"];
 const LEVEL_BAR: Record<RiskLevel, string> = { block: "bg-rose-500", review: "bg-amber-400", safe: "bg-emerald-500" };
 const LEVEL_DOT: Record<RiskLevel, string> = { block: "bg-rose-500", review: "bg-amber-400", safe: "bg-emerald-500" };
 const LEVEL_LABEL: Record<RiskLevel, string> = { block: "Block", review: "Review", safe: "Safe" };
+const TODO_STYLE: Record<RiskLevel | "manual", string> = {
+  block: "bg-rose-600 text-white",
+  review: "bg-amber-400 text-amber-950",
+  safe: "bg-emerald-100 text-emerald-800",
+  manual: "bg-amber-200 text-amber-900",
+};
 const USD = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
 const SAMPLES = [
@@ -81,11 +93,23 @@ function ReasonBars({ reasons }: { reasons: { label: string; count: number }[] }
 export default function DashboardPage() {
   const [saved, setSaved] = useState<SavedCsv | null>(null);
   const [stats, setStats] = useState<DashboardStats | null>(null);
+  const [checks, setChecks] = useState<SavedCheck[]>([]);
+  const [keywords, setKeywords] = useState<MyKeyword[]>([]);
+  const [watched, setWatched] = useState<Watched[]>([]);
 
   function refresh() {
     const csv = loadCsv();
+    const all = loadChecks();
     setSaved(csv);
-    setStats(computeDashboard(csv, loadChecks()));
+    setChecks(all);
+    setStats(computeDashboard(csv, all));
+    setKeywords(loadKeywords());
+    setWatched(loadWatched());
+  }
+
+  function answer(at: string, a: CheckAnswer) {
+    answerCheck(at, a);
+    refresh();
   }
   useEffect(refresh, []);
 
@@ -146,7 +170,28 @@ export default function DashboardPage() {
             {new Date(csv.savedAt).toLocaleString()}.
           </p>
 
-          <div className="mt-3 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
+          <section className="mt-3 rounded-xl border border-slate-200 bg-white p-5" data-testid="todo">
+            <h2 className="text-sm font-semibold text-slate-700">Your to-do list</h2>
+            {csv.todo.length === 0 ? (
+              <p className="mt-2 text-sm text-slate-600">Nothing left to do. Every flagged row has a status.</p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {csv.todo.map((t) => (
+                  <li key={t.action} className="flex items-center gap-3 text-sm">
+                    <span className={`min-w-10 rounded-full px-2.5 py-0.5 text-center text-xs font-bold ${TODO_STYLE[t.level]}`}>
+                      {t.count}
+                    </span>
+                    <span className="font-medium text-slate-800">{t.action}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Link href="/merchant" className="mt-3 inline-block text-xs text-indigo-600 hover:underline">
+              Open the rows on Check a CSV
+            </Link>
+          </section>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
             {[
               { n: csv.rowsChecked, label: "Rows checked" },
               { n: csv.pending, label: "Waiting for review" },
@@ -170,7 +215,7 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-4">
-            <Card title={`Next to review (${csv.pending} pending)`}>
+            <Card title={`Next up (${csv.pending} pending)`}>
               {csv.nextUp.length === 0 ? (
                 <p className="text-sm text-slate-500">Nothing pending. Nice work.</p>
               ) : (
@@ -178,11 +223,11 @@ export default function DashboardPage() {
                   {csv.nextUp.map((r) => (
                     <li key={r.key} className="flex items-center gap-3 py-2">
                       <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${LEVEL_DOT[r.level]}`} title={LEVEL_LABEL[r.level]} />
-                      <span className="w-8 font-semibold">{r.score}</span>
+                      <span className="w-36 shrink-0 font-semibold">{actionOf(csv.kind, r)}</span>
                       <span className="flex-1">
                         {r.title} <span className="text-slate-500">· {r.date} · {USD.format(r.amount)}</span>
                       </span>
-                      <span className="hidden text-slate-500 sm:inline">{r.reasons[0]?.label}</span>
+                      <span className="hidden text-xs text-slate-400 sm:inline">score {r.score}</span>
                     </li>
                   ))}
                 </ul>
@@ -192,25 +237,130 @@ export default function DashboardPage() {
               </Link>
             </Card>
           </div>
+
+          {csv.doubtful > 0 && (
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <span className="font-semibold">Needs a manual check: {csv.doubtful}</span> ({csv.doubtfulPending} pending).
+              RiskRadar couldn&apos;t read these rows with confidence, such as a missing amount or an unclear plus or minus
+              sign, so it didn&apos;t score them.{" "}
+              <Link href="/merchant" className="text-indigo-700 hover:underline">
+                Check them on Check a CSV
+              </Link>
+            </div>
+          )}
         </>
       )}
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Card title="How accurate it's been">
+          {(() => {
+            const m = messageAccuracy(checks);
+            const c = saved ? csvAccuracy(saved.queue, saved.status) : null;
+            return (
+              <div className="space-y-3 text-sm text-slate-700" data-testid="accuracy">
+                <div>
+                  <p className="font-medium text-slate-800">
+                    Message checks: right {m.right} of {m.answered} you answered ({pct(m.right, m.answered)})
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    Caught {m.caught} scams · {m.falseAlarms} false alarms · missed {m.missed} · {m.waiting} waiting for your answer
+                  </p>
+                </div>
+                {c && (
+                  <div>
+                    <p className="font-medium text-slate-800">
+                      Latest file: {c.confirmed} of {c.reviewed} reviewed flags were real ({pct(c.confirmed, c.reviewed)})
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {c.fine} marked as fine · {c.pending} not reviewed yet
+                    </p>
+                  </div>
+                )}
+                {checks.length + (saved?.queue.length ?? 0) > 0 && (
+                  <button
+                    onClick={() => downloadFeedbackLog(feedbackLogCsv(checks, saved))}
+                    className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs hover:bg-slate-100"
+                  >
+                    Download feedback log
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+        </Card>
+
+        <Card title="What RiskRadar learned from you">
+          {keywords.length === 0 && watched.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Nothing yet. After a check, tap &quot;It was a scam&quot; and add the words that gave it away. On Check a CSV,
+              confirm a fraud row and tap &quot;Remember&quot;.
+            </p>
+          ) : (
+            <div className="space-y-3 text-sm">
+              {keywords.length > 0 && (
+                <div>
+                  <p className="text-xs text-slate-500">Phrases your message checks look for ({keywords.length})</p>
+                  <ul className="mt-1 flex flex-wrap gap-1.5">
+                    {keywords.map((k) => (
+                      <li key={k.term} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5">
+                        {k.term}
+                        <button onClick={() => setKeywords(removeKeyword(k.term))} aria-label={`Remove ${k.term}`}
+                          className="text-slate-400 hover:text-slate-700">×</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {watched.length > 0 && (
+                <div>
+                  <p className="text-xs text-slate-500">Merchants and customers your CSV checks flag ({watched.length})</p>
+                  <ul className="mt-1 flex flex-wrap gap-1.5">
+                    {watched.map((w) => (
+                      <li key={`${w.kind}:${w.key}`} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5">
+                        {w.label}
+                        <button onClick={() => setWatched(removeWatched(w.kind, w.key))} aria-label={`Remove ${w.label}`}
+                          className="text-slate-400 hover:text-slate-700">×</button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <button onClick={() => { clearLearned(); refresh(); }} className="text-xs text-slate-500 underline hover:text-slate-700">
+                Forget all of these
+              </button>
+            </div>
+          )}
+          <p className="mt-3 text-xs text-slate-500">These only add warnings. They never make something look safer.</p>
+        </Card>
+      </div>
 
       <div className="mt-4">
         <Card title={`Message checks (${stats.checks.total})`}>
           <LevelBar levels={stats.checks.levels} />
-          {stats.checks.recent.length > 0 && (
+          {checks.length > 0 && (
             <ul className="mt-4 divide-y divide-slate-100 text-sm">
-              {stats.checks.recent.map((c) => (
-                <li key={c.at} className="flex items-center gap-3 py-2">
+              {checks.slice(0, 8).map((c) => (
+                <li key={c.at} className="flex flex-wrap items-center gap-3 py-2">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${LEVEL_DOT[c.level]}`} title={LEVEL_LABEL[c.level]} />
-                  <span className="w-8 font-semibold">{c.score}</span>
+                  <span className="w-14 text-xs font-semibold">{LEVEL_LABEL[c.level]}</span>
                   <span className="flex-1 text-slate-700">{c.topReason || "No warning signs"}</span>
-                  <span className="text-xs text-slate-400">{new Date(c.at).toLocaleTimeString()}</span>
+                  <span className="text-xs text-slate-400">{new Date(c.at).toLocaleString()}</span>
+                  {c.answer && c.answer !== "unsure" ? (
+                    <span className="text-xs text-slate-600">You said: {c.answer === "scam" ? "scam" : "fine"}</span>
+                  ) : (
+                    <span className="flex gap-1 text-xs">
+                      <span className="text-slate-500">Was it a scam?</span>
+                      <button onClick={() => answer(c.at, "scam")} className="rounded border border-slate-300 px-2 hover:bg-slate-100">Yes</button>
+                      <button onClick={() => answer(c.at, "fine")} className="rounded border border-slate-300 px-2 hover:bg-slate-100">No</button>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-3 text-xs text-slate-500">Only the score and top reason are saved, never the message itself.</p>
+          <p className="mt-3 text-xs text-slate-500">
+            Only the level, score, top reason and your answer are saved, never the message itself.
+          </p>
         </Card>
       </div>
 
@@ -219,6 +369,9 @@ export default function DashboardPage() {
           Clear saved results
         </button>
       )}
+      <p className="mt-2 text-xs text-slate-500">
+        Results are saved only in this browser. On a shared computer, clear them when you are done.
+      </p>
     </div>
   );
 }

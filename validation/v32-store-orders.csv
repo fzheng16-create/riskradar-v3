@@ -1,0 +1,10 @@
+Order ID,Customer Email,Total,Billing Country,Shipping Country,Date
+A1,ana@example.com,50,US,United States,2026-11-01
+A2,ben@example.com,40,US,US,2026-11-02
+A3,cai@example.com,45,USA,US,2026-11-02
+A4,dev@example.com,60,US,US,2026-11-02
+A9,eli@example.com,300,US,US,2026-12-05
+A8,eli@example.com,20,US,US,2026-11-01
+A5,fay@example.com,400,US,GB,2026-12-06
+A6,gus@example.com,-45,US,US,2026-12-06
+A7,hal@example.com,0,US,US,2026-12-07

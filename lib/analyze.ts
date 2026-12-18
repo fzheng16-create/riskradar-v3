@@ -3,9 +3,12 @@
 import type { AnalyzeInput, AnalyzeResult } from "./types";
 import { runRules } from "./rules";
 import { combineScore, contributions, levelFor } from "./score";
-import { adviceFor, explainHit } from "./explain";
+import { adviceFor, explainHit, stepsFor } from "./explain";
+import { VERDICT } from "./actions";
 
-export const MAX_TEXT_LENGTH = 5000;
+import { MAX_TEXT_LENGTH } from "./limits";
+
+export { MAX_TEXT_LENGTH };
 
 export function analyze(input: AnalyzeInput): AnalyzeResult {
   const text = (input.text ?? "").slice(0, MAX_TEXT_LENGTH);
@@ -27,6 +30,8 @@ export function analyze(input: AnalyzeInput): AnalyzeResult {
     level,
     reasons,
     advice: adviceFor(level, hits),
+    verdict: VERDICT[level],
+    steps: stepsFor(level, hits),
     hits,
     explainedBy: "template",
   };

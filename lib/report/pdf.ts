@@ -4,6 +4,7 @@
 import type { jsPDF as JsPDF, jsPDFOptions } from "jspdf";
 import { computeDashboard } from "../dashboard";
 import type { SavedCsv } from "../store";
+import { actionOf, MANUAL_ACTION } from "../actions";
 
 type JsPDFCtor = new (opts?: jsPDFOptions) => JsPDF;
 
@@ -47,8 +48,15 @@ export function buildReportPdf(JsPDFClass: JsPDFCtor, saved: SavedCsv, now = new
   gap(2);
   text(
     `Checked ${stats.rowsChecked} rows: ${stats.levels.block} block, ${stats.levels.review} review, ${stats.levels.safe} safe. ` +
-      `${stats.pending} still pending, ${stats.confirmed} confirmed fraud, ${stats.fine} marked as fine.`,
+      `${stats.pending} still pending, ${stats.confirmed} confirmed fraud, ${stats.fine} marked as fine.` +
+      (stats.doubtful > 0 ? ` ${stats.doubtful} ${stats.doubtful === 1 ? "row needs" : "rows need"} a manual check.` : ""),
   );
+  gap(12);
+
+  text("To-do list", 13, true);
+  gap(2);
+  if (stats.todo.length === 0) text("Nothing left to do. Every flagged row has a status.");
+  for (const t of stats.todo) text(`- ${t.action}: ${t.count} ${t.count === 1 ? "row" : "rows"}`);
   gap(12);
 
   if (stats.reasons.length > 0) {
@@ -58,17 +66,34 @@ export function buildReportPdf(JsPDFClass: JsPDFCtor, saved: SavedCsv, now = new
     gap(12);
   }
 
-  text("Review list", 13, true);
+  text("Rows to act on", 13, true);
   gap(4);
   if (saved.queue.length === 0) text("Nothing needs review.");
   for (const r of saved.queue) {
     const status = saved.status[r.key] ?? "pending";
     need(60);
-    text(`${r.score}  ${r.level.toUpperCase()}  ${r.title}`, 11, true);
-    text(`Row ${r.rowNumber} · ${r.date} · ${USD.format(r.amount)} · Status: ${status}`, 9, false, muted);
-    for (const reason of r.reasons) text(`${reason.label} (+${reason.points}): ${reason.explanation}`, 9);
-    text(`Next step: ${r.advice}`, 9, false, muted);
+    text(`${actionOf(saved.kind, r).toUpperCase()}: ${r.title}`, 11, true);
+    text(`What to do: ${r.advice}`, 9);
+    for (const reason of r.reasons) text(`Why: ${reason.label}. ${reason.explanation}`, 9);
+    text(`Row ${r.rowNumber} · ${r.date} · ${USD.format(r.amount)} · Score ${r.score} (${r.level}) · Status: ${status}`, 9, false, muted);
     gap(10);
+  }
+
+  const doubtful = saved.doubtful ?? [];
+  if (doubtful.length > 0) {
+    gap(4);
+    text("Needs a manual check", 13, true);
+    gap(2);
+    text("RiskRadar couldn't score these rows with confidence, so a person should look at them.", 9, false, muted);
+    gap(4);
+    for (const d of doubtful) {
+      need(48);
+      text(`${MANUAL_ACTION.toUpperCase()}: ${d.title}`, 11, true);
+      text(`What to do: ${d.advice}`, 9);
+      text(`Why: ${d.issue}. ${d.explanation}`, 9);
+      text(`Row ${d.rowNumber} · ${d.rawDate || "no date"} · ${d.rawAmount || "no amount"} · Status: ${saved.status[d.key] ?? "pending"}`, 9, false, muted);
+      gap(10);
+    }
   }
 
   gap(6);

@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </header>
         <main className="mx-auto max-w-3xl px-4 py-8">{children}</main>
         <footer className="mx-auto max-w-3xl px-4 pb-8 text-xs text-slate-500">
-          RiskRadar gives a second opinion, not a guarantee. Demo data is synthetic. Messages are not stored.
+          RiskRadar gives a second opinion, not a guarantee: it can miss scams, and it is not financial or legal advice. Demo data is synthetic. Messages are checked in memory and not stored; CSV files are read in your browser and never uploaded.
         </footer>
       </body>
     </html>

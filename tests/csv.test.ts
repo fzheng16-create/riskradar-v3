@@ -79,7 +79,7 @@ describe("queue export", () => {
     const a = analyzeCsv(sample("store-orders.csv"));
     const queue = a.results.filter((r) => r.level !== "safe");
     const csv = queueToCsv(queue).split("\n");
-    expect(csv[0]).toBe("row,item,date,amount,score,level,top_reason,next_step,status");
+    expect(csv[0]).toBe("row,item,action,date,amount,score,level,top_reason,next_step,status");
     expect(csv.length).toBe(queue.length + 1);
     expect(parseCsv(queueToCsv(queue)).rows[0].status).toBe("pending");
   });

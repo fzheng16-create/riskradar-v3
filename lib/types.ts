@@ -15,6 +15,8 @@ export interface AnalyzeInput {
     crossBorder?: boolean; // money would leave the country
     newDevice?: boolean; // request came from / asks you to use a new device or app
   };
+  /** Phrases the user flagged after earlier checks (saved in their browser, sent with each check, never stored). */
+  myKeywords?: string[];
 }
 
 export type RuleCategory =
@@ -28,7 +30,8 @@ export type RuleCategory =
   | "subscription"
   | "payment_change"
   | "amount"
-  | "payee";
+  | "payee"
+  | "my_keyword";
 
 /** One rule that fired, with the exact text that triggered it. */
 export interface RuleHit {
@@ -55,7 +58,11 @@ export interface AnalyzeResult {
   score: number; // 0-100
   level: RiskLevel;
   reasons: Reason[]; // top reasons, highest first
-  advice: string[]; // next steps
+  advice: string[]; // next steps (the level advice first, then specific ones)
+  /** One-line decision, e.g. "Stop. Don't pay, click or reply." */
+  verdict: { title: string; detail: string };
+  /** 1 to 3 concrete steps to take now, most important first. */
+  steps: string[];
   hits: RuleHit[]; // every rule that fired (for debugging / dashboard)
   explainedBy: "template" | "ai";
 }

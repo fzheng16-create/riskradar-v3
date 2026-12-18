@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import ResultCard from "@/components/ResultCard";
-import { saveCheck } from "@/lib/store";
+import FeedbackBox from "@/components/FeedbackBox";
+import { loadKeywords, saveCheck } from "@/lib/store";
 import { SAMPLES } from "@/data/samples";
+import { MAX_TEXT_LENGTH } from "@/lib/limits";
 import type { AnalyzeInput, AnalyzeResult } from "@/lib/types";
 
 type Ctx = NonNullable<AnalyzeInput["context"]>;
@@ -15,6 +17,7 @@ export default function CheckPage() {
   const [result, setResult] = useState<AnalyzeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
 
   async function check() {
     setLoading(true);
@@ -23,13 +26,19 @@ export default function CheckPage() {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, context: showMoney ? ctx : undefined }),
+        body: JSON.stringify({
+          text,
+          context: showMoney ? ctx : undefined,
+          myKeywords: loadKeywords().map((k) => k.term), // phrases you flagged before; used for this check only
+        }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error ?? "The checker isn't responding right now. Please try again in a minute.");
       setResult(data);
       const r = data as AnalyzeResult;
-      saveCheck({ at: new Date().toISOString(), score: r.score, level: r.level, topReason: r.reasons[0]?.label ?? "" });
+      const at = new Date().toISOString();
+      saveCheck({ at, score: r.score, level: r.level, topReason: r.reasons[0]?.label ?? "" });
+      setCheckedAt(at);
     } catch (e) {
       setResult(null);
       setError(e instanceof Error ? e.message : "Something went wrong.");
@@ -50,15 +59,24 @@ export default function CheckPage() {
     <div>
       <h1 className="text-2xl font-bold">Is this a scam?</h1>
       <p className="mt-1 text-slate-600">
-        Paste a text, email, link or payment request. You&apos;ll get a risk score, the reasons, and what to do next.
+        Paste a text, email, link or payment request. You&apos;ll get a clear answer, the exact steps to take now, and why.
       </p>
 
       <textarea
         className="mt-4 h-40 w-full rounded-lg border border-slate-300 bg-white p-3 focus:border-indigo-500 focus:outline-none"
         placeholder="e.g. Your package is on hold. Pay the $1.99 fee here: ..."
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        maxLength={MAX_TEXT_LENGTH}
+        onChange={(e) => {
+          setText(e.target.value);
+          setResult(null); // the old result no longer matches the text
+        }}
       />
+      {text.length > MAX_TEXT_LENGTH - 500 && (
+        <p className="text-right text-xs text-slate-500">
+          {text.length} / {MAX_TEXT_LENGTH} characters
+        </p>
+      )}
 
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         <span className="py-1 text-slate-500">Try an example:</span>
@@ -87,7 +105,10 @@ export default function CheckPage() {
               min={0}
               className="rounded border border-slate-300 p-2"
               value={ctx.amount ?? ""}
-              onChange={(e) => setCtx({ ...ctx, amount: e.target.value ? Number(e.target.value) : undefined })}
+              onChange={(e) => {
+                setCtx({ ...ctx, amount: e.target.value ? Number(e.target.value) : undefined });
+                setResult(null);
+              }}
             />
           </label>
           <label className="flex flex-col gap-1">
@@ -97,7 +118,10 @@ export default function CheckPage() {
               min={0}
               className="rounded border border-slate-300 p-2"
               value={ctx.usualAmount ?? ""}
-              onChange={(e) => setCtx({ ...ctx, usualAmount: e.target.value ? Number(e.target.value) : undefined })}
+              onChange={(e) => {
+                setCtx({ ...ctx, usualAmount: e.target.value ? Number(e.target.value) : undefined });
+                setResult(null);
+              }}
             />
           </label>
           {(
@@ -129,6 +153,7 @@ export default function CheckPage() {
 
       {error && <p className="mt-4 text-sm text-rose-600">{error}</p>}
       {result && <ResultCard result={result} />}
+      {result && checkedAt && <FeedbackBox key={checkedAt} at={checkedAt} level={result.level} />}
     </div>
   );
 }

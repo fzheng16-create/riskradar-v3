@@ -22,6 +22,7 @@ const EXPLAIN: Record<RuleCategory, (h: RuleHit) => string> = {
   payment_change: (h) => `It asks you to send money to a different account (${quote(h.evidence)}). Changed bank details are the most common invoice scam.`,
   amount: (h) => `The amount is far above normal: ${h.evidence[0]}.`,
   payee: (h) => `Some details are new to you: ${h.evidence.join(", ")}.`,
+  my_keyword: (h) => `It contains ${quote(h.evidence)}, which you marked as a scam sign after an earlier check.`,
 };
 
 const ADVICE: Record<RuleCategory, string> = {
@@ -36,6 +37,7 @@ const ADVICE: Record<RuleCategory, string> = {
   payment_change: "Call the person on a number you already have to confirm the new account before paying.",
   amount: "Confirm the amount with the person through a channel you already use.",
   payee: "Verify the payee by phone or in person before the first payment.",
+  my_keyword: "You've seen this before. Handle it the way you did last time: don't reply, pay or tap anything.",
 };
 
 const LEVEL_ADVICE: Record<RiskLevel, string> = {
@@ -48,7 +50,7 @@ export function explainHit(hit: RuleHit): string {
   return EXPLAIN[hit.category](hit);
 }
 
-export function adviceFor(level: RiskLevel, hits: RuleHit[]): string[] {
+function specificAdvice(hits: RuleHit[]): string[] {
   const seen = new Set<RuleCategory>();
   const specific: string[] = [];
   for (const h of [...hits].sort((a, b) => b.weight - a.weight)) {
@@ -56,5 +58,17 @@ export function adviceFor(level: RiskLevel, hits: RuleHit[]): string[] {
     seen.add(h.category);
     specific.push(ADVICE[h.category]);
   }
-  return [LEVEL_ADVICE[level], ...specific.slice(0, 3)];
+  return specific;
+}
+
+export function adviceFor(level: RiskLevel, hits: RuleHit[]): string[] {
+  return [LEVEL_ADVICE[level], ...specificAdvice(hits).slice(0, 3)];
+}
+
+/** The 1 to 3 things to do right now. The verdict line above them already says stop / pause / okay. */
+export function stepsFor(level: RiskLevel, hits: RuleHit[]): string[] {
+  const specific = specificAdvice(hits);
+  if (level === "block") return [...specific.slice(0, 2), "Report it as junk or spam, then delete it."];
+  if (level === "review") return specific.length > 0 ? specific.slice(0, 3) : [LEVEL_ADVICE.review];
+  return ["Only act on it if you were expecting it. If you weren't, you can ignore it."];
 }

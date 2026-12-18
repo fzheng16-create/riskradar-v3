@@ -8,10 +8,23 @@ import type { AnalyzeInput, RuleHit } from "./types";
 
 type Rule = (input: AnalyzeInput) => RuleHit | null;
 
-/** Find which of the given patterns appear in the text (case-insensitive). */
-function findTerms(text: string, terms: string[]): string[] {
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Find which of the given patterns appear in the text (case-insensitive).
+ * English terms must start at a word boundary, so "irs" doesn't match "first"
+ * and "otp" doesn't match "notpaypal". Short terms (4 letters or fewer) must also
+ * end at one; longer terms may run on ("prize" matches "prizes"). Chinese terms
+ * have no spaces between words, so they match anywhere.
+ */
+export function findTerms(text: string, terms: string[]): string[] {
   const lower = text.toLowerCase();
-  return terms.filter((t) => lower.includes(t.toLowerCase()));
+  return terms.filter((t) => {
+    const term = t.toLowerCase();
+    if (!/^[\x00-\x7f]+$/.test(term)) return lower.includes(term);
+    const end = term.replace(/[^a-z0-9]/g, "").length <= 4 ? "(?![a-z0-9])" : "";
+    return new RegExp(`(?<![a-z0-9])${escapeRe(term)}${end}`).test(lower);
+  });
 }
 
 const URL_RE = /\b((?:https?:\/\/)?(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?(?:\/[^\s]*)?)/gi;
@@ -39,6 +52,30 @@ const BRANDS = ["paypal", "amazon", "apple", "netflix", "usps", "fedex", "ups", 
 // Common look-alike swaps: 0 for o, 1 for l/i, rn for m
 const LOOKALIKES = ["paypa1", "pay-pal", "amaz0n", "arnazon", "app1e", "netf1ix", "micros0ft", "we11sfargo", "chasebank-"];
 
+// Second-level labels used under a country ending, as in amazon.co.uk or ups.com.au.
+const SECOND_LEVEL = ["co", "com", "gov", "org", "net", "ac", "edu"];
+
+/** The name a site is registered under: "www.amazon.co.uk" -> "amazon", "secure.paypal.com" -> "paypal". */
+export function siteName(host: string): string {
+  const labels = host.replace(/\.$/, "").split(".");
+  if (labels.length < 2) return labels[0] ?? "";
+  const tld = labels[labels.length - 1];
+  const second = labels[labels.length - 2];
+  if (tld.length === 2 && SECOND_LEVEL.includes(second) && labels.length >= 3) return labels[labels.length - 3];
+  return second;
+}
+
+/**
+ * Which brand a host mentions. A brand counts when it is a whole word in the host
+ * (split on dots and dashes), or, for long brand names, anywhere inside a word.
+ * So "paypal-login.com" and "securepaypal.net" mention PayPal, but "groups.google.com"
+ * doesn't mention UPS and "purchase.example.com" doesn't mention Chase.
+ */
+export function brandIn(host: string): string | undefined {
+  const words = host.split(/[.-]/);
+  return BRANDS.find((b) => words.includes(b) || (b.length >= 6 && words.some((w) => w.includes(b))));
+}
+
 export const linkRule: Rule = ({ text }) => {
   const urls = extractUrls(text);
   if (urls.length === 0) return null;
@@ -53,8 +90,8 @@ export const linkRule: Rule = ({ text }) => {
     if (RISKY_TLDS.some((tld) => host.endsWith(tld))) notes.push("unusual domain ending");
     if (LOOKALIKES.some((l) => host.includes(l))) notes.push("looks like a real brand but is spelled differently");
     // Brand name inside a host that isn't the brand's own domain, e.g. paypal.secure-login.com
-    const brand = BRANDS.find((b) => host.includes(b));
-    if (brand && !host.endsWith(`${brand}.com`) && !host.endsWith(`${brand}.gov`)) {
+    const brand = brandIn(host);
+    if (brand && siteName(host) !== brand) {
       notes.push(`mentions ${brand} but is not ${brand}'s own site`);
     }
     if (host.split(".").length > 4) notes.push("many sub-domains");
@@ -106,7 +143,7 @@ export const credentialsRule: Rule = ({ text }) => {
     "ssn", "login details", "confirm your account", "verify your account",
     "verify your identity", "card number", "cvv",
     "验证码", "密码", "身份证号", "银行卡号",
-  ]).filter((t) => t !== "pin" || /\bpin\b/i.test(text)); // avoid matching "shipping"
+  ]);
   if (evidence.length === 0) return null;
   return {
     id: "credential_request",
@@ -123,7 +160,7 @@ export const impersonationRule: Rule = ({ text }) => {
     "paypal", "apple support", "microsoft support", "your bank", "fraud department",
     "customer service", "police", "immigration", "dmv",
     "公安", "海关", "客服", "银行",
-  ]).filter((t) => t !== "ups" || /\bups\b/i.test(text));
+  ]);
   if (evidence.length === 0) return null;
   // A brand name alone is normal; it only matters together with a link or a request.
   const hasAsk = extractUrls(text).length > 0 || /\b(call|reply|click|pay|send)\b|点击|回复|转账/i.test(text);
@@ -220,6 +257,20 @@ export const payeeRule: Rule = ({ context }) => {
   };
 };
 
+/** Phrases the user marked as scam signs after earlier checks. Only ever adds risk. */
+export const myKeywordRule: Rule = ({ text, myKeywords }) => {
+  if (!myKeywords || myKeywords.length === 0) return null;
+  const evidence = findTerms(text, myKeywords);
+  if (evidence.length === 0) return null;
+  return {
+    id: "my_keyword",
+    category: "my_keyword",
+    weight: 0.35,
+    label: "A phrase you flagged before",
+    evidence,
+  };
+};
+
 export const ALL_RULES: Rule[] = [
   linkRule,
   urgencyRule,
@@ -232,6 +283,7 @@ export const ALL_RULES: Rule[] = [
   paymentChangeRule,
   amountRule,
   payeeRule,
+  myKeywordRule,
 ];
 
 export function runRules(input: AnalyzeInput): RuleHit[] {

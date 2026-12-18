@@ -5,10 +5,10 @@
 A plain-language scam and risk checker for everyday people, freelancers and small sellers.
 Paste a text, email, link or payment request and get:
 
-- a **risk score** from 0 to 100
-- a **level**: `safe` (under 30), `review` (30 to 59) or `block` (60 and up)
-- the **top reasons**, each quoting the exact words that triggered it
-- **what to do next**
+- a **plain verdict** first: "Stop. Don't pay, click or reply.", "Pause. Check before you act." or "No warning signs found."
+- **Do this now**: 1 to 3 numbered steps you can follow right away
+- the **reasons**, each quoting the exact words that triggered it
+- a **risk score** from 0 to 100 as a reference: `safe` (under 30), `review` (30 to 59) or `block` (60 and up)
 
 Built for the AWS Builder Center "Amplify Your Ideas" challenge.
 
@@ -21,8 +21,8 @@ order and have to guess. RiskRadar brings the same rules-first approach to them,
 ## How it works
 
 ```
-input  ->  rule engine  ->  score  ->  explanation  ->  advice
-          (lib/rules.ts)  (lib/score.ts)  (lib/explain.ts)
+input  ->  rule engine  ->  score  ->  explanation  ->  verdict and steps
+          (lib/rules.ts)  (lib/score.ts)  (lib/explain.ts)  (lib/actions.ts)
 ```
 
 1. **Rules first.** Each rule is a small, deterministic function that returns the evidence it found
@@ -32,7 +32,7 @@ input  ->  rule engine  ->  score  ->  explanation  ->  advice
 3. **Explain.** v1 uses templates, so every sentence comes from a rule and its evidence.
    An AI layer (planned, `lib/ai.ts`) may only rephrase those sentences; a guardrail rejects any rewrite
    that adds numbers that weren't in the original.
-4. **Advise.** One overall step for the level, plus up to three specific steps for the strongest reasons.
+4. **Decide.** A verdict line for the level (stop, pause or okay), then up to three concrete steps for the strongest reasons.
 
 ### Rules in v1
 
@@ -116,12 +116,65 @@ curl -X POST http://localhost:3000/api/analyze \
 
 All demo data in `data/samples.ts` is synthetic and written by hand.
 No real company data, customer data, merchant lists or internal rules are used.
-Messages sent to the API are analyzed in memory and not stored. The Dashboard reads results saved in your own browser (localStorage): the latest CSV review list, and for message checks only the score and top reason, never the message text. "Clear saved results" on the Dashboard removes them.
+Messages sent to the API are analyzed in memory and not stored. The Dashboard reads results saved in your own browser (localStorage): the latest CSV review list, and for message checks only the level, score, top reason and your follow-up answer, never the message text; and the keywords, merchants and customers you asked it to remember. "Clear saved results" on the Dashboard removes them.
+
+## Security (v3.1)
+
+- Security headers on every page: no embedding in other sites' frames, no MIME sniffing, a strict referrer policy and HTTPS only.
+- The check API allows 30 requests a minute per caller (in memory per server instance; use a firewall rule such as AWS WAF for heavy traffic).
+- Exported CSV files neutralize cells that a spreadsheet could run as a formula.
+- `npm audit` reports 0 known vulnerabilities as of Dec 17, 2026.
+- The Dashboard checks saved browser data before using it, so old or broken data is ignored instead of breaking the page.
+
+## Rows that need a manual check (v3.2)
+
+RiskRadar doesn't guess when a row is unclear. These rows get no score and go to a separate "Needs a manual check" list, which is also in the CSV and PDF exports:
+
+- Amount or date missing or unreadable, an amount of 0, or no description.
+- Plus/minus signs: in a file where charges are negative, a positive amount that doesn't read as a refund, deposit or payment; a refund with no charge from that merchant, or bigger than what was paid; a Type column (Sale, Return, CR, DR) that disagrees with the sign; both a debit and a credit on one row.
+- A file with no minus signs where a row reads like a refund or deposit.
+- Store orders with a negative, zero, missing or unreadable total.
+
+Charges written as `-45`, `45.00-`, `(45.00)`, `45.00 DR`, or in a separate Debit column are all understood.
+
+## Decisions, not just scores (v3.3)
+
+A score alone doesn't tell you what to do, so every result now leads with an action. The actions are fixed text tied to each rule in `lib/actions.ts`; nothing is generated.
+
+- **Message check:** a verdict line, then numbered steps, then the reasons. The score is a small line at the bottom.
+- **CSV rows:** each flagged row has an action label. Store orders: `Don't ship yet` (block), `Contact customer first`, `Ship with signature`, `Hold and verify`, `Verify address`, `Verify customer`, or `Okay to ship`. Card statements: `Ask for a refund`, `Call your bank`, `Check your receipt`, `Confirm it was you`, `Check the price change`, `Cancel if unwanted`, or `No action`. Unclear rows say `Check by hand`.
+- **To-do list:** the CSV page, Dashboard and PDF group the pending rows by action, most urgent first, for example "Don't ship yet: 4". A row leaves the list once you mark it "looks fine" or "confirmed fraud".
+- The CSV export has an `action` column.
+
+## Learning from your feedback (v3.4)
+
+RiskRadar now asks whether it was right, and remembers what you tell it.
+
+- **Was this right?** After a message check, answer It was a scam, It was fine or Not sure yet, now or later on the Dashboard.
+- **Accuracy:** the Dashboard counts scams caught, false alarms and misses, and for the latest CSV file how many reviewed flags were real. A feedback log CSV can be downloaded.
+- **Your keywords:** when a scam got through or was caught, you can add the words or links that gave it away. Later message checks flag them as "A phrase you flagged before". Terms with an @ or 6 or more digits are refused, so emails, phone and account numbers aren't saved.
+- **Remembered merchants and customers:** after you mark a CSV row as confirmed fraud, you can remember that merchant or customer. Later files flag it ("Dispute this charge" or "Don't ship yet").
+- What you teach RiskRadar only adds warnings, never removes them. It is saved only in your browser, and can be removed one by one or all at once on the Dashboard.
+
+## Known limits
+
+- The PDF report uses a built-in Latin font, so Chinese and other non-Latin text may not print correctly in it.
+- Rules are simple keyword and pattern checks. They can miss new scam wording and can flag a harmless message.
+- The rate limit is kept in server memory, so each server instance counts on its own.
+- Feedback, keywords and remembered merchants live in one browser. They don't follow you to another device, and clearing browser data removes them.
+
+## Testing
+
+`npm test` runs 90 tests. `VALIDATION.md` lists the step-by-step checks to run before each deploy.
 
 ## Roadmap
 
 - [x] v1: message check loop (input, score, reasons, advice)
 - [x] v2: CSV check for card statements and store orders, review list, CSV export
 - [x] v3: dashboard and PDF/CSV export
+- [x] v3.1: security headers, API rate limit, safe CSV export, clearer disclaimer
+- [x] v3.2: bug fixes (whole-word matching, look-alike link check, CSV amounts, dates and US locations, first-order logic, upload and error handling) and a manual-check list for unclear rows and plus/minus signs
+- [x] v3.3: results lead with a verdict and concrete steps; CSV rows get action labels; a to-do list on the CSV page, Dashboard and PDF
+- [x] v3.4: "Was this right?" follow-up, accuracy on the Dashboard, a feedback log, and keywords, merchants and customers you flagged are watched for in later checks
 - [ ] AI rewrite of explanations (rephrase only, with guardrail)
 - [x] Deploy on AWS Amplify: https://riskradar.amplify.app

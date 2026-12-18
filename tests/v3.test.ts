@@ -72,7 +72,16 @@ describe("PDF report", () => {
     const out = doc.output();
     expect(out.startsWith("%PDF")).toBe(true);
     expect(out).toContain("RiskRadar report");
-    expect(out).toContain("Review list");
+    expect(out).toContain("Rows to act on");
+    expect(out).toContain("To-do list");
     for (const r of a.results.filter((x) => x.level !== "safe")) expect(out).toContain(r.title.slice(0, 12));
+  });
+
+  it("lists rows that need a manual check (v3.2)", () => {
+    const a = analyzeCsv("Order ID,Customer Email,Total,Date\nA1,a@x.com,50,2026-11-01\nA2,b@x.com,-40,2026-11-02\n");
+    const out = buildReportPdf(jsPDF, toSavedCsv("Orders", a, {}), new Date("2026-12-18T18:00:00Z")).output();
+    expect(out).toContain("Needs a manual check");
+    expect(out).toContain("Negative order total");
+    expect(computeDashboard(toSavedCsv("Orders", a, {}), []).csv?.doubtful).toBe(1);
   });
 });

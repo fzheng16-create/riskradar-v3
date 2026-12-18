@@ -10,10 +10,19 @@ export async function downloadPdf(saved: SavedCsv) {
 }
 
 export function downloadCsv(saved: SavedCsv) {
-  const blob = new Blob([queueToCsv(saved.queue, saved.status)], { type: "text/csv" });
+  const blob = new Blob([queueToCsv(saved.queue, saved.status, saved.doubtful ?? [])], { type: "text/csv" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "riskradar-review-queue.csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export function downloadFeedbackLog(text: string) {
+  const blob = new Blob([text], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "riskradar-feedback-log.csv";
   a.click();
   URL.revokeObjectURL(a.href);
 }

@@ -1,0 +1,8 @@
+ID,Date,Description,Amount,Location
+1,12/01/2026 10:30 AM,Corner Cafe,$ -5.00,"Los Angeles, CA"
+2,12/02/2026 9:15 PM,Corner Cafe,-6.00,CA
+3,12/03/2026,Corner Cafe,USD -5.50,Austin TX
+4,12/04/2026,Corner Cafe,(5.25),United States
+5,12/05/2026,Corner Cafe,N/A,US
+6,12/06/2026 8:00 AM,=1+1 Hotel Lumiere,-180.00,"Paris, France"
+7,12/07/2026,Corner Cafe refund,5.00,US

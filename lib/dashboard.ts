@@ -2,6 +2,7 @@
 
 import type { SavedCheck, SavedCsv } from "./store";
 import type { RiskLevel } from "./types";
+import { todoList, type TodoItem } from "./actions";
 
 export interface DashboardStats {
   csv: null | {
@@ -16,6 +17,11 @@ export interface DashboardStats {
     confirmed: number;
     fine: number;
     nextUp: SavedCsv["queue"]; // highest-score pending items, max 5
+    /** Rows that need a manual check, and how many of them are still pending. */
+    doubtful: number;
+    doubtfulPending: number;
+    /** Pending work grouped by action, e.g. "Hold order: 2", most urgent first. */
+    todo: TodoItem[];
   };
   checks: {
     total: number;
@@ -50,6 +56,9 @@ export function computeDashboard(csv: SavedCsv | null, checks: SavedCheck[]): Da
       confirmed: csv.queue.filter((r) => st(r.key) === "confirmed fraud").length,
       fine: csv.queue.filter((r) => st(r.key) === "looks fine").length,
       nextUp: [...pendingRows].sort((a, b) => b.score - a.score).slice(0, 5),
+      doubtful: (csv.doubtful ?? []).length,
+      doubtfulPending: (csv.doubtful ?? []).filter((d) => st(d.key) === "pending").length,
+      todo: todoList(csv.kind, pendingRows, (csv.doubtful ?? []).filter((d) => st(d.key) === "pending").length),
     };
   }
 
