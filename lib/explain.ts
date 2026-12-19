@@ -23,6 +23,12 @@ const EXPLAIN: Record<RuleCategory, (h: RuleHit) => string> = {
   amount: (h) => `The amount is far above normal: ${h.evidence[0]}.`,
   payee: (h) => `Some details are new to you: ${h.evidence.join(", ")}.`,
   my_keyword: (h) => `It contains ${quote(h.evidence)}, which you marked as a scam sign after an earlier check.`,
+  job_fee: (h) => `It asks you to pay to start a job (${quote(h.evidence)}). Real employers pay you, not the other way round.`,
+  job_channel: (h) => `The hiring happens outside normal channels (${quote(h.evidence)}). Fake recruiters move people to chat apps or personal email.`,
+  job_offer: (h) => `The job sounds too easy for the pay (${quote(h.evidence)}). Fake jobs lure people with fast money and no real interview.`,
+  job_data: (h) => `It asks for ${quote(h.evidence)} for a job. Fake employers collect ID and bank details from people they "hire".`,
+  job_mule: (h) => `It asks you to move money through your own account (${quote(h.evidence)}). That's how criminals launder money, and the person whose account is used can get in legal trouble.`,
+  job_unsolicited: (h) => `It offers a job you may not have applied for (${quote(h.evidence)}). Real recruiters do reach out first, but fake ones often start this way.`,
 };
 
 const ADVICE: Record<RuleCategory, string> = {
@@ -38,6 +44,12 @@ const ADVICE: Record<RuleCategory, string> = {
   amount: "Confirm the amount with the person through a channel you already use.",
   payee: "Verify the payee by phone or in person before the first payment.",
   my_keyword: "You've seen this before. Handle it the way you did last time: don't reply, pay or tap anything.",
+  job_fee: "Don't pay anything to get a job. Real employers never charge for training or equipment, and never send you a check to pass money on.",
+  job_channel: "Find the company's careers page yourself and check the job is listed there. Real recruiters write from a company email address.",
+  job_offer: "Search the company name with the word \"scam\" before you reply, and expect a real interview for a real job.",
+  job_data: "Don't send ID, bank or Social Security details until you've had a real interview and confirmed the offer with the company.",
+  job_mule: "Never let a job use your bank account to receive or pass on money. Stop replying, and tell your bank if you've already shared account details.",
+  job_unsolicited: "If you didn't apply, check that the company and the recruiter are real on the company's own website before you reply.",
 };
 
 const LEVEL_ADVICE: Record<RiskLevel, string> = {

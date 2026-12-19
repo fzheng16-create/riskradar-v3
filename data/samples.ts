@@ -58,4 +58,25 @@ export const SAMPLES: Sample[] = [
     input: { text: "Your order has shipped and should arrive Thursday. Thanks for shopping with us!" },
     expected: "safe",
   },
+  {
+    name: "Fake remote job (tasks)",
+    input: {
+      text: "Hi! I'm a recruiter from Example Staffing Group. We have a remote part-time job: just like videos and rate products, earn $200 to $500 per day, no experience needed. Add me on Telegram @hr_lisa_jobs to start. A $50 registration fee unlocks your first tasks.",
+    },
+    expected: "block",
+  },
+  {
+    name: "Fake job check scam",
+    input: {
+      text: "Congratulations, you've been hired as a remote Data Entry Assistant after your chat interview. We will mail you a check for $2,800. Deposit the check, keep $300 for your first week, and send the rest to our equipment vendor through Zelle.",
+    },
+    expected: "block",
+  },
+  {
+    name: "Real interview invite",
+    input: {
+      text: "Hi Jordan, thanks for applying to the Data Analyst position at Maple & Pine Analytics. We'd like to set up a 30-minute video interview next week. Please reply with two times that work for you.",
+    },
+    expected: "safe",
+  },
 ];

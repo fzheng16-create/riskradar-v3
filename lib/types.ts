@@ -31,7 +31,13 @@ export type RuleCategory =
   | "payment_change"
   | "amount"
   | "payee"
-  | "my_keyword";
+  | "my_keyword"
+  | "job_fee"
+  | "job_channel"
+  | "job_offer"
+  | "job_data"
+  | "job_mule"
+  | "job_unsolicited";
 
 /** One rule that fired, with the exact text that triggered it. */
 export interface RuleHit {

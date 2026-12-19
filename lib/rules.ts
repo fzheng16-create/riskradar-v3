@@ -257,6 +257,131 @@ export const payeeRule: Rule = ({ context }) => {
   };
 };
 
+
+// ---------- Job and recruiting scams (v3.5) ----------
+// These only fire when the message is about a job, so ordinary texts that mention
+// a deposit or WhatsApp aren't flagged as job scams.
+
+const JOB_TERMS = [
+  "job", "position", "role", "hiring", "hired", "recruiter", "recruiting", "recruitment",
+  "hr department", "human resources", "hiring manager", "interview", "onboarding",
+  "offer letter", "job offer", "employment", "work from home", "remote work", "part-time",
+  "part time", "salary", "applicant", "candidate", "data entry", "mystery shopper", "secret shopper",
+  "招聘", "兼职", "工作", "面试", "入职", "岗位", "薪资", "日结", "刷单",
+];
+
+/** Words that show the message is about a job. */
+export function jobContext(text: string): string[] {
+  return findTerms(text, JOB_TERMS);
+}
+
+const PERSONAL_EMAIL_RE = /\b[\w.+-]+@(?:gmail|outlook|hotmail|yahoo|icloud|aol|proton|protonmail)\.(?:com|me)\b/gi;
+
+export const jobFeeRule: Rule = ({ text }) => {
+  if (jobContext(text).length === 0) return null;
+  const evidence = findTerms(text, [
+    "training fee", "registration fee", "application fee", "processing fee", "onboarding fee",
+    "background check fee", "starter kit", "equipment fee", "buy equipment", "purchase equipment",
+    "buy your equipment", "pay for equipment", "pay for your equipment", "equipment vendor",
+    "deposit the check", "deposit this check", "cash the check", "send back the difference",
+    "send the rest", "security deposit", "refundable deposit", "recharge your account",
+    "top up your account", "unlock tasks", "unlock your first tasks", "unlock the next task",
+    "advance payment", "prepay",
+    "培训费", "押金", "保证金", "垫付", "充值", "入职费", "服装费",
+  ]);
+  if (evidence.length === 0) return null;
+  return { id: "job_upfront_fee", category: "job_fee", weight: 0.45, label: "Asks you to pay to get a job", evidence };
+};
+
+export const jobChannelRule: Rule = ({ text }) => {
+  if (jobContext(text).length === 0) return null;
+  const evidence = findTerms(text, [
+    "telegram", "whatsapp", "signal app", "wechat", "text interview", "chat interview",
+    "interview via chat", "interview over chat", "interview by text", "google chat",
+    "hangouts", "teams chat", "camera off", "turn off your camera", "no camera", "no video needed",
+    "audio only interview", "微信", "qq", "不用视频", "不开摄像头",
+  ]);
+  const emails = Array.from(text.matchAll(PERSONAL_EMAIL_RE), (m) => m[0].toLowerCase());
+  for (const e of emails) if (!evidence.includes(e)) evidence.push(e);
+  if (evidence.length === 0) return null;
+  return {
+    id: "job_off_channel",
+    category: "job_channel",
+    weight: 0.3,
+    label: "Hiring through a chat app or personal email",
+    evidence,
+  };
+};
+
+// "earn $200 to $500 per day", "make $80/hour": pay promised up front, not a normal "8 hours per day".
+const EARN_RE = /\b(?:earn|make)\s+(?:up to\s+)?\$\s?\d[\d,]*(?:\s*(?:to|-)\s*\$?\s?\d[\d,]*)?\s*(?:per|a|\/)\s*(?:day|hour|hr)\b/gi;
+
+export const jobOfferRule: Rule = ({ text }) => {
+  if (jobContext(text).length === 0) return null;
+  const evidence = findTerms(text, [
+    "no experience needed", "no experience required", "no interview", "without an interview",
+    "earn up to", "a day from home", "paid daily", "daily pay", "same-day pay",
+    "easy money", "like videos", "rate products", "review products", "complete tasks",
+    "simple tasks", "commission per task", "reshipping", "package forwarding",
+    "quality control inspector", "mystery shopper", "secret shopper",
+    "日结", "刷单", "点赞", "高薪", "轻松赚钱", "返利", "做任务",
+  ]);
+  for (const m of text.matchAll(EARN_RE)) if (!evidence.includes(m[0])) evidence.push(m[0]);
+  if (evidence.length === 0) return null;
+  return { id: "job_too_good", category: "job_offer", weight: 0.3, label: "Job that sounds too easy for the pay", evidence };
+};
+
+export const jobDataRule: Rule = ({ text }) => {
+  if (jobContext(text).length === 0) return null;
+  const evidence = findTerms(text, [
+    "direct deposit form", "bank details for payroll", "bank account details", "bank account for payroll",
+    "routing number", "account number", "copy of your id", "photo of your id", "driver's license",
+    "drivers license", "driver license", "passport", "date of birth",
+    "身份证", "银行卡", "护照",
+  ]);
+  if (evidence.length === 0) return null;
+  return {
+    id: "job_personal_data",
+    category: "job_data",
+    weight: 0.35,
+    label: "Asks for ID or bank details for a job",
+    evidence,
+  };
+};
+
+export const jobMuleRule: Rule = ({ text }) => {
+  if (jobContext(text).length === 0) return null;
+  const evidence = findTerms(text, [
+    "payment processing agent", "funds transfer agent", "money transfer agent", "financial assistant",
+    "receive payments into your account", "receive payments on behalf", "receive funds into your",
+    "receive money into your", "process payments through your", "use your personal bank account",
+    "use your bank account", "your personal account to receive", "transfer the funds to",
+    "forward the funds", "pass the money on",
+    "跑分", "代收款", "代付", "帮忙转账", "收款后转出",
+  ]);
+  if (evidence.length === 0) return null;
+  return {
+    id: "job_money_mule",
+    category: "job_mule",
+    // Moving strangers' money through your own account is a crime risk on its own, so this alone is enough to block.
+    weight: 0.6,
+    label: "Asks you to move money through your account",
+    evidence,
+  };
+};
+
+// Weak on its own: real recruiters do reach out first. It only adds a little.
+export const jobUnsolicitedRule: Rule = ({ text }) => {
+  if (jobContext(text).length === 0) return null;
+  const evidence = findTerms(text, [
+    "found your resume", "came across your resume", "saw your resume", "your resume online",
+    "your profile matches", "got your number", "got your contact", "were recommended to us",
+    "看到你的简历", "推荐了你",
+  ]);
+  if (evidence.length === 0) return null;
+  return { id: "job_unsolicited", category: "job_unsolicited", weight: 0.15, label: "A job you didn't apply for", evidence };
+};
+
 /** Phrases the user marked as scam signs after earlier checks. Only ever adds risk. */
 export const myKeywordRule: Rule = ({ text, myKeywords }) => {
   if (!myKeywords || myKeywords.length === 0) return null;
@@ -283,6 +408,12 @@ export const ALL_RULES: Rule[] = [
   paymentChangeRule,
   amountRule,
   payeeRule,
+  jobFeeRule,
+  jobChannelRule,
+  jobOfferRule,
+  jobDataRule,
+  jobMuleRule,
+  jobUnsolicitedRule,
   myKeywordRule,
 ];
 

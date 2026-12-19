@@ -3,6 +3,7 @@
 import { useState } from "react";
 import ResultCard from "@/components/ResultCard";
 import FeedbackBox from "@/components/FeedbackBox";
+import ScreenshotCheck from "@/components/ScreenshotCheck";
 import { loadKeywords, saveCheck } from "@/lib/store";
 import { SAMPLES } from "@/data/samples";
 import { MAX_TEXT_LENGTH } from "@/lib/limits";
@@ -18,8 +19,9 @@ export default function CheckPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [fromImage, setFromImage] = useState(false);
 
-  async function check() {
+  async function check(t: string = text, withMoney: boolean = showMoney) {
     setLoading(true);
     setError(null);
     try {
@@ -27,8 +29,8 @@ export default function CheckPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          text,
-          context: showMoney ? ctx : undefined,
+          text: t,
+          context: withMoney ? ctx : undefined,
           myKeywords: loadKeywords().map((k) => k.term), // phrases you flagged before; used for this check only
         }),
       });
@@ -53,13 +55,14 @@ export default function CheckPage() {
     setShowMoney(Boolean(s.input.context));
     setCtx(s.input.context ?? {});
     setResult(null);
+    setFromImage(false);
   }
 
   return (
     <div>
       <h1 className="text-2xl font-bold">Is this a scam?</h1>
       <p className="mt-1 text-slate-600">
-        Paste a text, email, link or payment request. You&apos;ll get a clear answer, the exact steps to take now, and why.
+        Paste a text, email, job offer, link or payment request, or drop in a screenshot. You&apos;ll get a clear answer, the exact steps to take now, and why.
       </p>
 
       <textarea
@@ -70,6 +73,24 @@ export default function CheckPage() {
         onChange={(e) => {
           setText(e.target.value);
           setResult(null); // the old result no longer matches the text
+          setFromImage(false);
+        }}
+      />
+      {fromImage && (
+        <p className="text-xs text-indigo-700">
+          Read from your screenshot. If a word came out wrong, fix it above and press Check risk again.
+        </p>
+      )}
+
+      <ScreenshotCheck
+        onText={(t) => {
+          const clipped = t.slice(0, MAX_TEXT_LENGTH);
+          setText(clipped);
+          setShowMoney(false);
+          setCtx({});
+          setResult(null);
+          setFromImage(true);
+          void check(clipped, false);
         }}
       />
       {text.length > MAX_TEXT_LENGTH - 500 && (
@@ -144,7 +165,7 @@ export default function CheckPage() {
       )}
 
       <button
-        onClick={check}
+        onClick={() => check()}
         disabled={loading || text.trim().length === 0}
         className="mt-4 rounded-lg bg-indigo-600 px-5 py-2 font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:bg-slate-300"
       >

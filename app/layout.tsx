@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "RiskRadar",
-  description: "Check if a message, link or payment request looks like a scam.",
+  description: "Check if a message, job offer, link or payment request looks like a scam.",
 };
 
 const NAV = [

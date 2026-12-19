@@ -49,6 +49,12 @@ input  ->  rule engine  ->  score  ->  explanation  ->  verdict and steps
 | Changed payment details | "send it to our new account" |
 | Amount spike | amount 3x or more above the usual one |
 | Unfamiliar payee | new payee, cross-border, new device or app |
+| Job: pay to start (v3.5) | training, registration or equipment fees, a check to deposit and pass on, deposits to unlock tasks |
+| Job: off-channel hiring (v3.5) | interviews on Telegram, WhatsApp or by text, or a recruiter writing from a personal email |
+| Job: too easy for the pay (v3.5) | "no experience needed", "no interview", "earn $300 per day", liking videos or rating products for commission |
+| Job: ID or bank details (v3.5) | driver's license, passport, bank account or routing number asked for a job |
+| Job: moving money (v3.5) | "payment processing agent", receiving payments into your account and passing them on, 跑分, 代收款 |
+| Job you didn't apply for (v3.5) | "we found your resume", "got your number" (a weak signal on its own) |
 
 ## Check a CSV (v2)
 
@@ -116,7 +122,7 @@ curl -X POST http://localhost:3000/api/analyze \
 
 All demo data in `data/samples.ts` is synthetic and written by hand.
 No real company data, customer data, merchant lists or internal rules are used.
-Messages sent to the API are analyzed in memory and not stored. The Dashboard reads results saved in your own browser (localStorage): the latest CSV review list, and for message checks only the level, score, top reason and your follow-up answer, never the message text; and the keywords, merchants and customers you asked it to remember. "Clear saved results" on the Dashboard removes them.
+Messages sent to the API are analyzed in memory and not stored. Screenshots are read in the browser and never uploaded; only the text found is checked. The Dashboard reads results saved in your own browser (localStorage): the latest CSV review list, and for message checks only the level, score, top reason and your follow-up answer, never the message text; and the keywords, merchants and customers you asked it to remember. "Clear saved results" on the Dashboard removes them.
 
 ## Security (v3.1)
 
@@ -156,8 +162,33 @@ RiskRadar now asks whether it was right, and remembers what you tell it.
 - **Remembered merchants and customers:** after you mark a CSV row as confirmed fraud, you can remember that merchant or customer. Later files flag it ("Dispute this charge" or "Don't ship yet").
 - What you teach RiskRadar only adds warnings, never removes them. It is saved only in your browser, and can be removed one by one or all at once on the Dashboard.
 
+## Job and recruiting scams (v3.5)
+
+Fake job offers are one of the most common scams aimed at students and people looking for remote work. Six rules cover them, and they only fire when the message is about a job, so a normal message that mentions a deposit or WhatsApp isn't flagged.
+
+- Paying to get a job: training, registration or equipment fees, or a check you're asked to deposit and pass money on from.
+- Hiring outside normal channels: interviews on chat apps, or a recruiter writing from a Gmail or Outlook address.
+- Too easy for the pay: no interview, no experience, high daily pay for liking videos or rating products.
+- ID or bank details asked for early.
+- Moving money through your own account, which is how criminals recruit money mules. This alone is enough for "Stop".
+- Mystery shopper jobs, interviews with the camera off, and recruiters who reach out about a job you didn't apply for (a weak signal that only adds a little).
+
+Chinese wording for part-time task scams (兼职, 刷单, 押金, 日结) is covered too. Three new examples on the home page show a task scam, a fake check job and a normal interview invite, which stays safe.
+
+## Check a screenshot (v3.6)
+
+Many scams arrive where you can't copy text easily, like a LinkedIn message or a WeChat chat. You can drop, choose or paste (Command + V) a screenshot on the home page instead.
+
+- The text is read in your browser by Tesseract.js, an open-source text reader, in English and Simplified Chinese.
+- The reader and its language files are served from RiskRadar's own site (`public/ocr`, copied from `node_modules` by `scripts/copy-ocr-assets.mjs` after every `npm install`). Nothing is downloaded from another site and the image is never uploaded.
+- The text it finds fills the message box and goes through the same check as a pasted message, so you can fix a misread word and check again.
+- PNG, JPG and WebP up to 10 MB.
+
+LinkedIn doesn't let ordinary apps read members' messages, so a screenshot is the way to check them.
+
 ## Known limits
 
+- Reading a screenshot depends on image quality. Small, blurry or stylized text can be misread, so check the text before trusting a result.
 - The PDF report uses a built-in Latin font, so Chinese and other non-Latin text may not print correctly in it.
 - Rules are simple keyword and pattern checks. They can miss new scam wording and can flag a harmless message.
 - The rate limit is kept in server memory, so each server instance counts on its own.
@@ -165,7 +196,7 @@ RiskRadar now asks whether it was right, and remembers what you tell it.
 
 ## Testing
 
-`npm test` runs 90 tests. `VALIDATION.md` lists the step-by-step checks to run before each deploy.
+`npm test` runs 114 tests, including two that read real screenshots. `VALIDATION.md` lists the step-by-step checks to run before each deploy.
 
 ## Roadmap
 
@@ -176,5 +207,8 @@ RiskRadar now asks whether it was right, and remembers what you tell it.
 - [x] v3.2: bug fixes (whole-word matching, look-alike link check, CSV amounts, dates and US locations, first-order logic, upload and error handling) and a manual-check list for unclear rows and plus/minus signs
 - [x] v3.3: results lead with a verdict and concrete steps; CSV rows get action labels; a to-do list on the CSV page, Dashboard and PDF
 - [x] v3.4: "Was this right?" follow-up, accuracy on the Dashboard, a feedback log, and keywords, merchants and customers you flagged are watched for in later checks
+- [x] v3.5: job and recruiting scam checks (fees, chat-app hiring, too-good pay, early ID or bank requests, money mule jobs, mystery shoppers, unsolicited offers), with three new examples
+- [x] v3.6: screenshot check, read in the browser in English and Chinese, for LinkedIn, WeChat, texts and email
+- [ ] Forward an email to check it (needs a custom domain and Amazon SES)
 - [ ] AI rewrite of explanations (rephrase only, with guardrail)
 - [x] Deploy on AWS Amplify: https://riskradar.amplify.app

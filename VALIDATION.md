@@ -1,4 +1,4 @@
-# RiskRadar v3.4 验证步骤
+# RiskRadar v3.6 验证步骤
 
 每次部署前按顺序走一遍。每一步都写了"应该看到什么"。只要有一步结果不一样，就先停下，不要部署到 production，把截图发给 Claude。
 
@@ -27,7 +27,7 @@ cd ~/Downloads/riskradar-v3
 npm test
 ```
 
-应该看到：`Test Files  7 passed (7)` 和 `Tests  90 passed (90)`，没有红色的 FAIL。
+应该看到：`Test Files  9 passed (9)` 和 `Tests  114 passed (114)`，没有红色的 FAIL。
 
 ```
 npx tsc --noEmit
@@ -202,6 +202,51 @@ localStorage.setItem("riskradar:last-csv", "{broken"); localStorage.setItem("ris
 
 最后点 **Clear saved results**，把测试数据清掉。
 
+### 2F. 求职诈骗（v3.5）
+
+在首页的 Try an example 里多了三个样例，每个点一下再点 Check risk：
+
+1. **Fake remote job (tasks)**：红色 `Stop. Don't pay, click or reply.`，参考分数 73。Why 依次是 `Asks you to pay to get a job`、`Hiring through a chat app or personal email`、`Job that sounds too easy for the pay`。第一步写着 `Don't pay anything to get a job.`
+2. **Fake job check scam**：红色，参考分数 75，第一条原因是 `Asks you to pay to get a job`，引用了 `"send the rest"`
+3. **Real interview invite**：绿色 `No warning signs found.`，参考分数 0。这条是正常的面试邀请，不应该被标出来
+
+再手动试一条中文的，把下面这句粘贴进输入框：
+
+```
+急招兼职，在家刷单日结，先交200元押金就能开始做任务，加微信 abc123
+```
+
+应该是红色，参考分数 73，原因里引用了 `"押金"`、`"微信"` 和 `"刷单"`。
+
+再试一条"帮人收钱转钱"的：
+
+```
+Hi, we found your resume online and think you'd be a great fit for our remote Payment Processing Agent position. You'll receive payments into your account from our clients and transfer the funds to our partners, keeping 10% commission.
+```
+
+应该是红色，参考分数 66，第一条原因是 `Asks you to move money through your account`，第一步是 `Never let a job use your bank account to receive or pass on money.`
+
+最后试一条不是求职的消息，确认不会误报：
+
+```
+Please pay the security deposit for the apartment by Friday
+```
+
+应该是绿色 `No warning signs found.`
+
+### 2G. 截图检查（v3.6）
+
+测试用的两张截图已经在项目里：`tests/fixtures/job-scam-screenshot.png`（英文求职诈骗）和 `tests/fixtures/zh-part-time-screenshot.png`（中文刷单兼职）。
+
+1. 首页输入框下面有一个虚线框，写着 **Or check a screenshot**，里面有 **Choose image** 按钮
+2. 点 **Choose image**，选 `job-scam-screenshot.png`。应该先看到 `Getting the text reader ready…`，再看到 `Reading the text… N%`。第一次要几秒钟，之后会快一些
+3. 读完后输入框里自动填上了截图里的英文，下面有一行 `Read from your screenshot. If a word came out wrong, fix it above and press Check risk again.`，并且自动出结果：红色 `Stop. Don't pay, click or reply.`，参考分数 73
+4. 把 `zh-part-time-screenshot.png` 直接拖进虚线框。输入框里应该是 `急招兼职，在家刷单日结，先交 200 元押金就能开始做任务，加微信 abc123`，结果红色，参考分数 73
+5. **粘贴：** 在 Finder 里打开其中一张图，按 Shift + Control + Command + 4 框选图片（截图会存到剪贴板），回到 RiskRadar 首页按 Command + V。应该和第 2、3 步一样自动读出并检查
+6. **格式限制：** 选一个 PDF 或 HEIC 文件，应该显示 `Use a PNG, JPG or WebP screenshot.`，不会出结果
+
+**确认图片没有上传（可选）：** 打开浏览器开发者工具的 Network 标签，再做一次第 2 步。只应该看到 `/ocr/...` 开头的文件和 `/api/analyze`，没有其他网站，也没有上传图片。`/api/analyze` 的请求内容里只有文字。
+
 ### 2D. 每个页面的底部
 
 每个页面最下面都有这句话：RiskRadar gives a second opinion, not a guarantee: it can miss scams, and it is not financial or legal advice. Demo data is synthetic. Messages are checked in memory and not stored; CSV files are read in your browser and never uploaded.
@@ -271,7 +316,9 @@ curl -sI 你的网址/ | grep -iE "x-frame|content-security|strict-transport|x-c
 
 | 项目 | 本地 | preview | production |
 |---|---|---|---|
-| 自动测试 90 个通过 | ☐ | | |
+| 自动测试 114 个通过 | ☐ | | |
+| 截图检查 | ☐ | ☐ | ☐ |
+| 求职诈骗识别 | ☐ | ☐ | ☐ |
 | 反馈、准确率和记住关键词 | ☐ | ☐ | ☐ |
 | 结论、步骤和样例分数 | ☐ | ☐ | ☐ |
 | CSV 动作标签和待办清单 | ☐ | ☐ | ☐ |
